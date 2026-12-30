@@ -166,7 +166,7 @@
     .m-rack-rail {
       background: var(--rail-steel);
       border-right: 1px solid #334155;
-      width: 28px;
+      width: 24px;
       flex-shrink: 0;
       display: flex;
       flex-direction: column;
@@ -175,18 +175,38 @@
       gap: 3px;
       padding: 4px 0;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 10px;
+      font-size: 9.5px;
       font-weight: 700;
       color: #94a3b8;
       user-select: none;
     }
     .m-rail-hole {
-      width: 5px;
-      height: 5px;
+      width: 4px;
+      height: 4px;
       border-radius: 1px;
       background: #070a0f;
       border: 0.8px solid #475569;
     }
+    .m-panduit-duct {
+      width: 48px;
+      flex-shrink: 0;
+      border-left: 1.5px solid #263248;
+      background-color: #070a10;
+      background-image:
+        linear-gradient(90deg, rgba(56, 189, 248, 0.05) 0px, transparent 4px, transparent 44px, rgba(148, 163, 184, 0.08) 48px),
+        repeating-linear-gradient(to bottom, transparent 0px, transparent 10px, rgba(38, 50, 72, 0.55) 10px, rgba(38, 50, 72, 0.55) 12px);
+      box-shadow: inset 4px 0 10px rgba(0, 0, 0, 0.55);
+    }
+    @keyframes wireGlowPulse {
+      0%, 100% { stroke-opacity: 0.45; }
+      50% { stroke-opacity: 0.92; }
+    }
+    .m-wire-group { cursor: pointer; }
+    .m-wire-group:hover .m-wire-core,
+    .m-wire-group:active .m-wire-core { filter: brightness(1.22); }
+    .m-wire-hit { pointer-events: stroke; }
+    .m-wire-badge { pointer-events: all; cursor: pointer; }
+    .m-wire-halo { pointer-events: none; animation: wireGlowPulse 1.35s ease-in-out infinite; }
     .m-chassis-dark { background: var(--chassis-dark); }
     .m-chassis-silver { background: var(--chassis-silver); }
     .m-chassis-hpe { background: var(--chassis-hpe); }
@@ -2364,30 +2384,46 @@ function renderMobileCablesTray(rack, isRear) {
   if (!sideCables.length) return '';
 
   const faultCount = sideCables.filter(c => c.fault).length;
-  const hygieneCount = sideCables.filter(c => !c.dressed || !c.labeled).length;
+  const messyCount = sideCables.filter(c => !c.dressed).length;
+  const unlabeledCount = sideCables.filter(c => !c.labeled).length;
   const sorted = [...sideCables].sort((a, b) => {
     const score = c => (c.fault ? 0 : (!c.dressed ? 1 : (!c.labeled ? 2 : 3)));
     return score(a) - score(b);
   });
 
   const collapsed = !!state.cablesTrayCollapsed;
-  const statusPill = faultCount > 0
-    ? `<span class="px-1.5 py-0.5 rounded bg-[var(--error)] text-white text-[10px] font-bold">${faultCount} Fault</span>`
-    : (hygieneCount > 0
-      ? `<span class="px-1.5 py-0.5 rounded bg-[var(--warning)]/20 text-[var(--warning)] border border-[var(--warning)]/40 text-[10px] font-bold">${hygieneCount} Needs Care</span>`
-      : `<span class="px-1.5 py-0.5 rounded bg-[var(--success)]/15 text-[var(--success)] border border-[var(--success)]/30 text-[10px] font-bold">All Clean</span>`);
+  const badges = [];
+  if (faultCount > 0) badges.push(`<span class="px-1.5 py-0.5 rounded bg-[var(--error)] text-white text-[10px] font-bold">${faultCount} Fault</span>`);
+  if (messyCount > 0) badges.push(`<span class="px-1.5 py-0.5 rounded bg-[var(--warning)]/20 text-[var(--warning)] border border-[var(--warning)]/40 text-[10px] font-bold">${messyCount} Messy</span>`);
+  if (unlabeledCount > 0 && faultCount === 0 && messyCount === 0) badges.push(`<span class="px-1.5 py-0.5 rounded bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/35 text-[10px] font-bold">${unlabeledCount} No Tag</span>`);
+  if (!badges.length) badges.push(`<span class="px-1.5 py-0.5 rounded bg-[var(--success)]/15 text-[var(--success)] border border-[var(--success)]/30 text-[10px] font-bold">Dressed &amp; Labeled</span>`);
+
+  const toolHint = state.activeTool === 'velcro'
+    ? 'Tap any messy wire below to dress with Velcro'
+    : (state.activeTool === 'labeler'
+      ? 'Tap any wire below to apply TIA-606 label'
+      : (state.activeTool === 'fluke'
+        ? 'Tap any copper wire below to run Fluke test'
+        : (state.activeTool === 'opm'
+          ? 'Tap any fiber below to run 400x Scope / OPM'
+          : (state.activeTool === 'unplug'
+            ? 'Tap any wire below to disconnect'
+            : 'Tap wires directly on rack, or open List'))));
 
   return `
     <div id="mobile-cables-tray" class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden">
-      <button onclick="toggleCablesTray()" class="w-full px-3 py-2 flex items-center justify-between gap-2 bg-[var(--background)]/70 text-left">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="text-xs font-bold text-[var(--foreground)]">Connected Cables (${sideCables.length})</span>
-          ${statusPill}
+      <button onclick="toggleCablesTray()" class="w-full px-3 py-2 flex items-center justify-between gap-2 bg-[var(--background)]/75 text-left">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-bold text-[var(--foreground)]">Wires (${sideCables.length})</span>
+            ${badges.join('')}
+          </div>
+          <div class="text-[10.5px] text-[var(--muted-foreground)] mt-0.5 truncate">${toolHint}</div>
         </div>
-        <span class="text-[11px] font-semibold text-[var(--muted-foreground)] shrink-0">${collapsed ? 'Show ▾' : 'Hide ▴'}</span>
+        <span class="px-2 py-1 rounded-md bg-[var(--secondary)] border border-[var(--border)] text-[10.5px] font-semibold text-[var(--foreground)] shrink-0">${collapsed ? 'List ▾' : 'Hide ▴'}</span>
       </button>
       ${!collapsed ? `
-        <div class="p-2 space-y-1.5">
+        <div class="p-2 space-y-1.5 border-t border-[var(--border)]">
           ${sorted.map(cab => {
             const isSel = state.selectedCableId === cab.id;
             const fromLbl = formatEndpointLabel(rack, cab.from);
@@ -2450,9 +2486,9 @@ function renderMobileRearPdus(rack) {
           const cab = findCableForPort(rack, 'rear', key);
           const isPending = state.pendingCableStart === key;
           return `
-            <button onclick="handlePortClick('${pduId}','${o.id}', event)" class="m-port-btn min-h-[34px] px-1.5 py-1 rounded-md bg-[#0b0f14]/90 border text-left flex items-center justify-between gap-1 ${isPending ? 'border-[#38bdf8] ring-2 ring-[#38bdf8]/40' : (cab ? 'border-white/40' : 'border-white/15')}">
+            <button data-port-key="${key}" onclick="handlePortClick('${pduId}','${o.id}', event)" class="m-port-btn min-h-[34px] px-1.5 py-1 rounded-md bg-[#0b0f14]/90 border text-left flex items-center justify-between gap-1 ${isPending ? 'border-[#38bdf8] ring-2 ring-[#38bdf8]/40' : (cab ? 'border-white/40' : 'border-white/15')}">
               <span class="text-[11px] font-mono font-bold text-[#f1f5f9]">${o.lbl}</span>
-              <span class="w-2 h-2 rounded-full shrink-0" style="background:${cab ? accentHex : '#334155'}"></span>
+              <span data-port-jack class="w-2.5 h-2.5 rounded-full shrink-0 border border-black/50" style="background:${cab ? accentHex : '#334155'}"></span>
             </button>
           `;
         }).join('')}
@@ -2508,19 +2544,21 @@ function renderMobilePortButton(rack, dev, p, isRear) {
   const opticBad = p.optic === '10G-LR' && dev.id === 'srv_db_01';
 
   return `
-    <button onclick="handlePortClick('${dev.id}','${p.id}', event)" class="m-port-btn w-full rounded-lg border px-2 py-1.5 text-left flex flex-col justify-center ${bgClass} ${borderStyle}">
-      <div class="flex items-center justify-between gap-1.5 w-full min-w-0">
+    <button data-port-key="${key}" onclick="handlePortClick('${dev.id}','${p.id}', event)" class="m-port-btn w-full rounded-lg border px-1.5 py-1.5 text-left flex flex-col justify-center ${bgClass} ${borderStyle}">
+      <div class="flex items-center justify-between gap-1 w-full min-w-0">
         <div class="flex items-center gap-1.5 min-w-0">
-          <span class="w-2.5 h-2.5 rounded-full shrink-0 ${ledCls}" style="background:${ledCol}"></span>
-          <span class="text-[11px] font-mono font-bold truncate ${isModEmpty ? 'text-[#38bdf8]' : 'text-[#f1f5f9]'}">${escapeHtml(mainLabel)}</span>
+          <span class="w-2 h-2 rounded-full shrink-0 ${ledCls}" style="background:${ledCol}"></span>
+          <span class="text-[10.5px] font-mono font-bold truncate ${isModEmpty ? 'text-[#38bdf8]' : 'text-[#f1f5f9]'}">${escapeHtml(mainLabel)}</span>
         </div>
-        ${p.optic ? `<span class="px-1 py-0.5 rounded text-[9px] font-mono font-bold shrink-0 ${opticBad ? 'bg-[#7f1d1d] text-[#fecaca] border border-[#ef4444]' : 'bg-[#0f172a] text-[#7dd3fc] border border-[#38bdf8]/50'}">${escapeHtml(p.optic.replace('100G-','').replace('10G-',''))}</span>` : ''}
+        <div class="flex items-center gap-1 shrink-0">
+          ${p.optic ? `<span class="px-1 py-0.5 rounded text-[8.5px] font-mono font-bold ${opticBad ? 'bg-[#7f1d1d] text-[#fecaca] border border-[#ef4444]' : 'bg-[#0f172a] text-[#7dd3fc] border border-[#38bdf8]/50'}">${escapeHtml(p.optic.replace('100G-','').replace('10G-',''))}</span>` : ''}
+          <span data-port-jack class="w-2.5 h-2.5 rounded-sm border ${cab ? 'border-white/70' : 'border-[#334155]'}" style="background:${cab ? cab.color : '#06080c'}"></span>
+        </div>
       </div>
       ${cab ? `
-        <div class="flex items-center gap-1 mt-1 min-w-0">
-          <span class="w-2 h-2 rounded-full shrink-0" style="background:${cab.color}"></span>
-          <span class="text-[10px] font-mono text-[#94a3b8] truncate">→ ${escapeHtml(partnerShort)}</span>
-          ${cab.fault ? `<span class="ml-auto px-1 rounded bg-[#ef4444] text-white text-[9px] font-extrabold led-fault shrink-0">!</span>` : ''}
+        <div class="flex items-center gap-1 mt-0.5 min-w-0">
+          <span class="text-[9.5px] font-mono text-[#94a3b8] truncate">→ ${escapeHtml(partnerShort)}</span>
+          ${cab.fault ? `<span class="ml-auto px-1 rounded bg-[#ef4444] text-white text-[8.5px] font-extrabold led-fault shrink-0">!</span>` : ''}
         </div>
       ` : ''}
     </button>
@@ -2549,16 +2587,16 @@ function renderMobileDeviceRow(rack, dev, isRear) {
     return `
       <div class="flex items-stretch border-b border-[#1e293b] last:border-b-0 ${selRing}">
         ${railHtml}
-        <button onclick="handleEmptySlotClick('${dev.id}', event)" class="flex-1 min-w-0 p-2.5 text-left transition-colors ${thermalCls}" style="background:${dev.status === 'warn' ? 'rgba(69,26,3,0.55)' : '#090c12'};">
-          <div class="rounded-lg border border-dashed px-2.5 py-2 ${dev.status === 'warn' ? 'border-[#f59e0b]' : (hasHw ? 'border-[#22c55e]' : 'border-[#334155]')}">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-mono font-bold ${hasHw ? 'text-[#4ade80]' : (dev.status === 'warn' ? 'text-[#fcd34d]' : 'text-[#94a3b8]')}">
+        <button onclick="handleEmptySlotClick('${dev.id}', event)" class="flex-1 min-w-0 p-2 text-left transition-colors ${thermalCls}" style="background:${dev.status === 'warn' ? 'rgba(69,26,3,0.55)' : '#090c12'};">
+          <div class="rounded-lg border border-dashed px-2 py-1.5 ${dev.status === 'warn' ? 'border-[#f59e0b]' : (hasHw ? 'border-[#22c55e]' : 'border-[#334155]')}">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="text-[11px] font-mono font-bold truncate ${hasHw ? 'text-[#4ade80]' : (dev.status === 'warn' ? 'text-[#fcd34d]' : 'text-[#94a3b8]')}">
                 ${escapeHtml(dev.hostname)} (${uLabel})
               </span>
-              ${isHotLeak ? `<span class="px-1.5 py-0.5 rounded bg-[#7f1d1d] border border-[#fca5a5] text-[#fef2f2] text-[10px] font-mono font-bold">BYPASS 38.4°C</span>` : ''}
+              ${isHotLeak ? `<span class="px-1.5 py-0.5 rounded bg-[#7f1d1d] border border-[#fca5a5] text-[#fef2f2] text-[9.5px] font-mono font-bold shrink-0">38.4°C</span>` : ''}
             </div>
-            <div class="text-[11px] font-mono mt-0.5 ${hasHw ? 'text-[#86efac]' : 'text-[#94a3b8]'}">
-              ${hasHw ? (dev.railsInstalled ? '✓ 2U ReadyRails Installed — Tap with Dell R750' : '✓ M6 Cage Nuts Installed — Tap with 1U Firewall') : escapeHtml(dev.model)}
+            <div class="text-[10.5px] font-mono mt-0.5 ${hasHw ? 'text-[#86efac]' : 'text-[#94a3b8]'}">
+              ${hasHw ? (dev.railsInstalled ? '✓ 2U ReadyRails — Tap w/ Dell R750' : '✓ M6 Cage Nuts — Tap w/ 1U Firewall') : escapeHtml(dev.model)}
             </div>
           </div>
         </button>
@@ -2572,8 +2610,8 @@ function renderMobileDeviceRow(rack, dev, isRear) {
     return `
       <div class="flex items-stretch border-b border-[#1e293b] last:border-b-0 ${selRing}">
         ${railHtml}
-        <button onclick="handleDeviceClick('${dev.id}', event)" class="flex-1 min-w-0 px-3 py-2 text-left flex items-center justify-between gap-2" style="background:${isCm ? '#12161d' : '#181d25'};">
-          <span class="text-[11px] font-mono font-semibold text-[#94a3b8] truncate">${escapeHtml(dev.hostname)} • ${isCm ? 'CABLE MANAGER' : 'AIRFLOW SEALED'}</span>
+        <button onclick="handleDeviceClick('${dev.id}', event)" class="flex-1 min-w-0 px-2.5 py-2 text-left flex items-center justify-between gap-2" style="background:${isCm ? '#12161d' : '#181d25'};">
+          <span class="text-[10.5px] font-mono font-semibold text-[#94a3b8] truncate">${escapeHtml(dev.hostname)} • ${isCm ? 'CABLE MANAGER' : 'AIRFLOW SEALED'}</span>
           <span class="text-[10px] font-mono text-[#64748b] shrink-0">${uLabel}</span>
         </button>
       </div>
@@ -2587,12 +2625,12 @@ function renderMobileDeviceRow(rack, dev, isRear) {
     return `
       <div class="flex items-stretch border-b border-[#1e293b] last:border-b-0 ${selRing}">
         ${railHtml}
-        <div class="flex-1 min-w-0 m-chassis-dark p-2 space-y-2 ${thermalCls}">
-          <div onclick="handleDeviceClick('${dev.id}', event)" class="flex items-center justify-between gap-2 cursor-pointer">
+        <div class="flex-1 min-w-0 m-chassis-dark p-2 space-y-1.5 ${thermalCls}">
+          <div onclick="handleDeviceClick('${dev.id}', event)" class="flex items-center justify-between gap-1.5 cursor-pointer">
             <div class="flex items-center gap-1.5 min-w-0">
-              <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dev.status !== 'ok' ? 'led-fault' : ''}" style="background:${statCol}"></span>
-              <span class="text-xs font-mono font-bold text-[#f8fafc] truncate">${escapeHtml(dev.hostname)}</span>
-              <span class="text-[10px] font-mono text-[#64748b] shrink-0">REAR</span>
+              <span class="w-2 h-2 rounded-full shrink-0 ${dev.status !== 'ok' ? 'led-fault' : ''}" style="background:${statCol}"></span>
+              <span class="text-[11.5px] font-mono font-bold text-[#f8fafc] truncate">${escapeHtml(dev.hostname)}</span>
+              <span class="text-[9.5px] font-mono text-[#64748b] shrink-0">REAR</span>
             </div>
             <span class="text-[10px] font-mono text-[#94a3b8] px-1.5 py-0.5 rounded bg-black/30 border border-white/10 shrink-0">Info</span>
           </div>
@@ -2600,7 +2638,7 @@ function renderMobileDeviceRow(rack, dev, isRear) {
             <div class="grid grid-cols-2 gap-1.5">
               ${rPorts.map(p => renderMobilePortButton(rack, dev, p, true)).join('')}
             </div>
-          ` : `<div class="text-[11px] font-mono text-[#64748b] px-1">Passive rear exhaust — no rear ports</div>`}
+          ` : `<div class="text-[10.5px] font-mono text-[#64748b] px-1">Passive rear exhaust</div>`}
         </div>
       </div>
     `;
@@ -2614,17 +2652,17 @@ function renderMobileDeviceRow(rack, dev, isRear) {
     return `
       <div class="flex items-stretch border-b border-[#1e293b] last:border-b-0 ${selRing}">
         ${railHtml}
-        <button onclick="handleDeviceClick('${dev.id}', event)" class="flex-1 min-w-0 m-chassis-dark p-2.5 text-left space-y-2">
-          <div class="flex items-center justify-between gap-2">
+        <button onclick="handleDeviceClick('${dev.id}', event)" class="flex-1 min-w-0 m-chassis-dark p-2 text-left space-y-1.5">
+          <div class="flex items-center justify-between gap-1.5">
             <div class="flex items-center gap-1.5 min-w-0">
-              <span class="w-2.5 h-2.5 rounded-full shrink-0 ${bFault || bEmpty ? 'led-fault' : ''}" style="background:${bFault ? '#f59e0b' : (bEmpty ? '#ef4444' : '#22c55e')}"></span>
-              <span class="text-xs font-mono font-bold text-[#f8fafc] truncate">APC Smart-UPS 1500</span>
+              <span class="w-2 h-2 rounded-full shrink-0 ${bFault || bEmpty ? 'led-fault' : ''}" style="background:${bFault ? '#f59e0b' : (bEmpty ? '#ef4444' : '#22c55e')}"></span>
+              <span class="text-[11.5px] font-mono font-bold text-[#f8fafc] truncate">APC Smart-UPS 1500</span>
             </div>
-            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded ${bFault ? 'bg-[#78350f] text-[#fcd34d]' : (bEmpty ? 'bg-[#082f49] text-[#38bdf8]' : 'bg-black/30 text-[#94a3b8]')}">
-              ${bFault ? 'TAP TO PULL BATT' : (bEmpty ? 'TAP TO SEAT BATT' : 'U1–U2 BASE')}
+            <span class="text-[9.5px] font-mono px-1.5 py-0.5 rounded shrink-0 ${bFault ? 'bg-[#78350f] text-[#fcd34d]' : (bEmpty ? 'bg-[#082f49] text-[#38bdf8]' : 'bg-black/30 text-[#94a3b8]')}">
+              ${bFault ? 'PULL BATT' : (bEmpty ? 'SEAT BATT' : 'U1–U2')}
             </span>
           </div>
-          <div class="rounded-md px-2.5 py-1.5 font-mono text-xs font-bold ${lcdCls}">
+          <div class="rounded-md px-2 py-1 font-mono text-[11px] font-bold truncate ${lcdCls}">
             ${escapeHtml(dev.lcdText || 'LOAD 34% | BATT 100%')}
           </div>
         </button>
@@ -2638,26 +2676,26 @@ function renderMobileDeviceRow(rack, dev, isRear) {
     const isSan = dev.type === 'san4u';
     const lcdCls = dev.status === 'error' ? 'm-lcd-err' : (dev.status === 'warn' ? 'm-lcd-warn' : 'm-lcd-ok');
     const drives = dev.drives || [];
-    const driveGridCols = isSan ? 'grid-cols-6 gap-1' : 'grid-cols-4 gap-1.5';
+    const driveGridCols = isSan ? 'grid-cols-6 gap-1' : 'grid-cols-4 gap-1';
     const statCol = dev.poweredOn === false ? '#475569' : getPortStatusColor(dev.status, false);
 
     return `
       <div class="flex items-stretch border-b border-[#1e293b] last:border-b-0 ${selRing}">
         ${railHtml}
-        <div class="flex-1 min-w-0 ${isHpe ? 'm-chassis-hpe border-l-4 border-l-[#10b981]' : 'm-chassis-dark'} p-2 space-y-2 ${thermalCls}">
+        <div class="flex-1 min-w-0 ${isHpe ? 'm-chassis-hpe border-l-4 border-l-[#10b981]' : 'm-chassis-dark'} p-2 space-y-1.5 ${thermalCls}">
           <!-- Clickable Server Header & LCD -->
           <div onclick="handleDeviceClick('${dev.id}', event)" class="space-y-1.5 cursor-pointer">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center justify-between gap-1.5">
               <div class="flex items-center gap-1.5 min-w-0">
-                <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dev.status !== 'ok' ? 'led-fault' : ''}" style="background:${statCol}"></span>
-                <span class="text-xs font-mono font-bold text-[#f8fafc] truncate">${escapeHtml(dev.hostname)}</span>
+                <span class="w-2 h-2 rounded-full shrink-0 ${dev.status !== 'ok' ? 'led-fault' : ''}" style="background:${statCol}"></span>
+                <span class="text-[11.5px] font-mono font-bold text-[#f8fafc] truncate">${escapeHtml(dev.hostname)}</span>
               </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                ${dev.tempC ? `<span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${dev.tempC > 75 ? 'bg-[#7f1d1d] text-[#fecaca]' : 'bg-black/35 text-[#94a3b8]'}">${dev.tempC}°C${dev.poweredOn === false ? ' OFF' : ''}</span>` : ''}
+              <div class="flex items-center gap-1 shrink-0">
+                ${dev.tempC ? `<span class="text-[9.5px] font-mono font-bold px-1 py-0.5 rounded ${dev.tempC > 75 ? 'bg-[#7f1d1d] text-[#fecaca]' : 'bg-black/35 text-[#94a3b8]'}">${dev.tempC}°C${dev.poweredOn === false ? ' OFF' : ''}</span>` : ''}
                 ${dev.dimms ? `<button onclick="event.stopPropagation(); openWorkbench('${dev.id}')" class="px-1.5 py-0.5 rounded bg-[var(--primary)]/25 border border-[var(--primary)]/60 text-[#93c5fd] text-[10px] font-bold">Board</button>` : ''}
               </div>
             </div>
-            <div class="rounded-md px-2 py-1 font-mono text-[11px] font-bold truncate ${lcdCls}">
+            <div class="rounded-md px-2 py-1 font-mono text-[10.5px] font-bold truncate ${lcdCls}">
               ${escapeHtml(dev.lcdText || dev.hostname)}
             </div>
             ${isOverheat ? `<div class="px-2 py-1 rounded bg-[#7f1d1d] border border-[#fca5a5] text-[#fef2f2] text-[10px] font-mono font-bold text-center">THERMAL ALERT: ${dev.tempC}°C</div>` : ''}
@@ -2680,10 +2718,10 @@ function renderMobileDeviceRow(rack, dev, isRear) {
                 const ledC = isEmpty ? '#1e293b' : (isFault ? '#f59e0b' : (isRebuild ? '#38bdf8' : '#22c55e'));
                 const ledCls = isFault ? 'led-fault' : (isRebuild ? 'led-rebuild' : (i % 2 === 0 ? 'led-act' : 'led-act-alt'));
                 return `
-                  <button onclick="handleDriveClick('${dev.id}', ${drv.slot}, event)" class="m-drive-btn relative rounded-md border px-1.5 py-1 flex items-center justify-between gap-1 ${isEmpty ? 'bg-[#07090c] border-[#38bdf8] border-dashed justify-center' : (isFault ? 'bg-[#3b1512] border-[#f59e0b]' : 'bg-[#1c222d] border-[#3b4557]')}">
+                  <button onclick="handleDriveClick('${dev.id}', ${drv.slot}, event)" class="m-drive-btn relative rounded-md border px-1 py-1 flex items-center justify-between gap-0.5 ${isEmpty ? 'bg-[#07090c] border-[#38bdf8] border-dashed justify-center' : (isFault ? 'bg-[#3b1512] border-[#f59e0b]' : 'bg-[#1c222d] border-[#3b4557]')}">
                     ${!isEmpty ? `<span class="w-1 self-stretch rounded-sm shrink-0" style="background:${isFault ? '#f97316' : '#dc2626'}"></span>` : ''}
-                    <span class="font-mono font-bold ${isSan ? 'text-[10px]' : 'text-[11px]'} ${isEmpty ? 'text-[#38bdf8]' : 'text-[#e2e8f0]'}">${isEmpty ? (isSan ? '—' : 'EMPTY') : 'B' + drv.slot}</span>
-                    ${!isEmpty ? `<span class="w-2 h-2 rounded-full shrink-0 ${ledCls}" style="background:${ledC}"></span>` : ''}
+                    <span class="font-mono font-bold ${isSan ? 'text-[9.5px]' : 'text-[10.5px]'} ${isEmpty ? 'text-[#38bdf8]' : 'text-[#e2e8f0]'}">${isEmpty ? (isSan ? '—' : 'EMPTY') : 'B' + drv.slot}</span>
+                    ${!isEmpty ? `<span class="w-1.5 h-1.5 rounded-full shrink-0 ${ledCls}" style="background:${ledC}"></span>` : ''}
                   </button>
                 `;
               }).join('')}
@@ -2703,16 +2741,16 @@ function renderMobileDeviceRow(rack, dev, isRear) {
   return `
     <div class="flex items-stretch border-b border-[#1e293b] last:border-b-0 ${selRing}">
       ${railHtml}
-      <div class="flex-1 min-w-0 ${isSilver ? 'm-chassis-silver' : 'm-chassis-dark'} p-2 space-y-2" style="border-left: 3px solid ${accentCol};">
-        <div onclick="handleDeviceClick('${dev.id}', event)" class="flex items-center justify-between gap-2 cursor-pointer">
+      <div class="flex-1 min-w-0 ${isSilver ? 'm-chassis-silver' : 'm-chassis-dark'} p-2 space-y-1.5" style="border-left: 3px solid ${accentCol};">
+        <div onclick="handleDeviceClick('${dev.id}', event)" class="flex items-center justify-between gap-1.5 cursor-pointer">
           <div class="flex items-center gap-1.5 min-w-0">
-            <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dev.storm ? 'led-storm' : (dev.status !== 'ok' ? 'led-fault' : '')}" style="background:${statCol}"></span>
-            <span class="text-xs font-mono font-bold text-[#f8fafc] truncate">${escapeHtml(dev.hostname)}</span>
+            <span class="w-2 h-2 rounded-full shrink-0 ${dev.storm ? 'led-storm' : (dev.status !== 'ok' ? 'led-fault' : '')}" style="background:${statCol}"></span>
+            <span class="text-[11.5px] font-mono font-bold text-[#f8fafc] truncate">${escapeHtml(dev.hostname)}</span>
           </div>
           <span class="text-[10px] font-mono text-[#cbd5e1] px-1.5 py-0.5 rounded bg-black/30 border border-white/10 shrink-0">Info</span>
         </div>
         ${dev.lcdText ? `
-          <div onclick="handleDeviceClick('${dev.id}', event)" class="rounded-md px-2 py-1 font-mono text-[11px] font-bold truncate cursor-pointer ${dev.status === 'error' ? 'm-lcd-err' : 'm-lcd-ok'}">
+          <div onclick="handleDeviceClick('${dev.id}', event)" class="rounded-md px-2 py-1 font-mono text-[10.5px] font-bold truncate cursor-pointer ${dev.status === 'error' ? 'm-lcd-err' : 'm-lcd-ok'}">
             ${escapeHtml(dev.lcdText)}
           </div>
         ` : ''}
@@ -2724,6 +2762,293 @@ function renderMobileDeviceRow(rack, dev, isRear) {
       </div>
     </div>
   `;
+}
+
+function buildRoundedChannelPath(p1, p2, chX, radius = 10) {
+  const dy = p2.y - p1.y;
+  if (Math.abs(dy) < 4) {
+    const midY = p1.y + 18;
+    return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C ${chX.toFixed(1)} ${midY.toFixed(1)}, ${chX.toFixed(1)} ${midY.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  const dirY = dy >= 0 ? 1 : -1;
+  const dx1 = chX - p1.x;
+  const dirX1 = dx1 >= 0 ? 1 : -1;
+  const dx2 = p2.x - chX;
+  const dirX2 = dx2 >= 0 ? 1 : -1;
+  const r1 = Math.min(radius, Math.abs(dx1) * 0.45, Math.abs(dy) * 0.4);
+  const r2 = Math.min(radius, Math.abs(dx2) * 0.45, Math.abs(dy) * 0.4);
+
+  const hx1 = chX - dirX1 * r1;
+  const vy1 = p1.y + dirY * r1;
+  const vy2 = p2.y - dirY * r2;
+  const hx2 = chX + dirX2 * r2;
+
+  return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${hx1.toFixed(1)} ${p1.y.toFixed(1)} Q ${chX.toFixed(1)} ${p1.y.toFixed(1)} ${chX.toFixed(1)} ${vy1.toFixed(1)} L ${chX.toFixed(1)} ${vy2.toFixed(1)} Q ${chX.toFixed(1)} ${p2.y.toFixed(1)} ${hx2.toFixed(1)} ${p2.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+}
+
+let mobileWireResizeObserver = null;
+
+function drawMobileCableOverlay() {
+  const stage = document.getElementById('m-rack-wiring-stage');
+  const svg = document.getElementById('mobile-cable-svg');
+  const duct = document.getElementById('m-panduit-duct');
+  if (!stage || !svg || !state.rack) return;
+
+  const stageRect = stage.getBoundingClientRect();
+  if (stageRect.width < 20 || stageRect.height < 20) return;
+
+  const W = stageRect.width;
+  const H = stageRect.height;
+  svg.setAttribute('width', Math.round(W));
+  svg.setAttribute('height', Math.round(H));
+  svg.setAttribute('viewBox', `0 0 ${W.toFixed(1)} ${H.toFixed(1)}`);
+
+  const ductRect = duct ? duct.getBoundingClientRect() : null;
+  const ductLeft = ductRect ? (ductRect.left - stageRect.left) : (W - 48);
+  const ductW = ductRect ? ductRect.width : 48;
+  const ductCenter = ductLeft + ductW / 2;
+
+  // Map every visible port's exact physical jack coordinate inside the wiring stage
+  const portAnchors = {};
+  stage.querySelectorAll('[data-port-key]').forEach(el => {
+    const key = el.getAttribute('data-port-key');
+    const jack = el.querySelector('[data-port-jack]');
+    const r = (jack || el).getBoundingClientRect();
+    if (key.startsWith('pdu_a:') && !jack) {
+      portAnchors[key] = {
+        x: Math.max(8, r.left - stageRect.left + 8),
+        y: r.top - stageRect.top + r.height / 2
+      };
+    } else if (key.startsWith('pdu_b:') && !jack) {
+      portAnchors[key] = {
+        x: Math.min(W - 8, r.right - stageRect.left - 8),
+        y: r.top - stageRect.top + r.height / 2
+      };
+    } else {
+      portAnchors[key] = {
+        x: Math.max(6, Math.min(W - 6, r.left - stageRect.left + r.width / 2)),
+        y: Math.max(6, Math.min(H - 6, r.top - stageRect.top + r.height / 2))
+      };
+    }
+  });
+
+  const rack = state.rack;
+  const sideCables = rack.cables.filter(c => c.side === state.rackSide);
+  const isPartMode = !!state.activePart;
+  const isCableTool = ['fluke', 'opm', 'velcro', 'labeler', 'unplug'].includes(state.activeTool) && !isPartMode;
+  svg.style.zIndex = isCableTool ? '30' : '20';
+  svg.style.opacity = isPartMode ? '0.62' : '1';
+
+  // Draw dressed cables first (tucked neatly in Panduit duct), then messy cables on top!
+  const orderedCables = [...sideCables].sort((a, b) => (a.dressed === b.dressed ? 0 : (a.dressed ? -1 : 1)));
+
+  const defsOut = `
+    <defs>
+      <filter id="mWireShadow" x="-25%" y="-25%" width="150%" height="150%">
+        <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#000000" flood-opacity="0.65"/>
+      </filter>
+    </defs>
+  `;
+  let pathsOut = '';
+  let overlaysOut = '';
+
+  const usedDuctTagYs = [];
+  const usedLeftTagYs = [];
+  const deoverlapY = (targetY, list, minGap = 19) => {
+    let y = Math.max(20, Math.min(H - 20, targetY));
+    for (let tries = 0; tries < 10; tries++) {
+      const clash = list.find(oy => Math.abs(oy - y) < minGap);
+      if (clash === undefined) break;
+      y = (y <= clash) ? (clash - minGap) : (clash + minGap);
+      y = Math.max(20, Math.min(H - 20, y));
+    }
+    list.push(y);
+    return y;
+  };
+
+  let dressedDuctLane = 0;
+  let leftPduLane = 0;
+
+  orderedCables.forEach((cab, idx) => {
+    const p1 = portAnchors[cab.from];
+    const p2 = portAnchors[cab.to];
+    if (!p1 || !p2) return;
+
+    const isPduLeft = cab.from.startsWith('pdu_a:') || cab.to.startsWith('pdu_a:');
+    const isPduRight = cab.from.startsWith('pdu_b:') || cab.to.startsWith('pdu_b:');
+    const isSelected = state.selectedCableId === cab.id;
+
+    let pathD = '';
+    let tagX = ductCenter;
+    let tagY = (p1.y + p2.y) / 2;
+    let strapXs = [];
+    let strapYs = [];
+
+    if (!cab.dressed) {
+      // MESSY / UNDRESSED: Loose drooping wire dangling visually right across the rack faceplates!
+      if (cab.macroBend) {
+        // Sharp fiber macro-bend kink loop!
+        const kinkX = Math.max(36, Math.min(ductLeft - 52, Math.min(p1.x, p2.x) - 54));
+        const midY = (p1.y + p2.y) / 2;
+        pathD = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C ${(p1.x - 10).toFixed(1)} ${(midY + 26).toFixed(1)}, ${(kinkX - 18).toFixed(1)} ${(midY - 24).toFixed(1)}, ${kinkX.toFixed(1)} ${midY.toFixed(1)} C ${(kinkX + 12).toFixed(1)} ${(midY + 28).toFixed(1)}, ${(p2.x - 24).toFixed(1)} ${(p2.y + 18).toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+        tagX = kinkX + 6;
+        tagY = midY;
+      } else {
+        const sagLeft = Math.max(38, Math.min(ductLeft - 46, Math.min(p1.x, p2.x) - 34 - (idx % 3) * 18));
+        const c1x = sagLeft;
+        const c1y = p1.y + 26 + (idx % 2) * 10;
+        const c2x = Math.max(36, sagLeft - 10 + (idx % 2) * 16);
+        const c2y = p2.y + 28 - (idx % 2) * 8;
+        pathD = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+        // Exact cubic Bezier midpoint at t=0.5 so labels/badges ride right on the sagging wire
+        tagX = 0.125 * p1.x + 0.375 * c1x + 0.375 * c2x + 0.125 * p2.x;
+        tagY = 0.125 * p1.y + 0.375 * c1y + 0.375 * c2y + 0.125 * p2.y;
+      }
+      tagX = Math.max(46, Math.min(ductLeft - 28, tagX));
+      tagY = Math.max(22, Math.min(H - 22, tagY));
+    } else if (isPduLeft) {
+      // DRESSED BLUE PDU-A POWER CORD: Routed cleanly along the left rail edge up to Blue PDU-A
+      const chX = 8 + (leftPduLane % 2) * 6;
+      leftPduLane++;
+      pathD = buildRoundedChannelPath(p1, p2, chX, 9);
+      tagX = 28;
+      tagY = deoverlapY((p1.y + p2.y) / 2, usedLeftTagYs, 19);
+      const yTop = Math.min(p1.y, p2.y) + 18;
+      const yBot = Math.max(p1.y, p2.y) - 18;
+      if (yBot - yTop > 28) {
+        strapXs = [chX, chX];
+        strapYs = [yTop + (yBot - yTop) * 0.25, yTop + (yBot - yTop) * 0.75];
+      }
+    } else {
+      // DRESSED STRUCTURED CABLE: Sweeps crisply into right-side Panduit vertical duct + Velcro cinch bands!
+      const laneOffset = 9 + (dressedDuctLane % 4) * 9.5;
+      dressedDuctLane++;
+      const chX = Math.min(W - 6, ductLeft + laneOffset);
+      pathD = buildRoundedChannelPath(p1, p2, chX, 10);
+      tagX = Math.min(W - 23, Math.max(ductLeft + 23, ductCenter));
+      tagY = deoverlapY((p1.y + p2.y) / 2, usedDuctTagYs, 19);
+
+      // Compute visible Velcro cinch straps along the vertical run inside the Panduit duct
+      const yTop = Math.min(p1.y, p2.y) + 16;
+      const yBot = Math.max(p1.y, p2.y) - 16;
+      const span = yBot - yTop;
+      if (span >= 28) {
+        const candidates = span > 150
+          ? [yTop + span * 0.2, yTop + span * 0.5, yTop + span * 0.8]
+          : [yTop + span * 0.24, yTop + span * 0.76];
+        candidates.forEach(cy => {
+          if (!cab.labeled || Math.abs(cy - tagY) > 13) {
+            strapXs.push(chX);
+            strapYs.push(cy);
+          }
+        });
+      }
+    }
+
+    const strokeW = cab.media === 'sas' ? 4.5 : (cab.media.startsWith('pwr') ? 4.2 : (cab.media === 'om4' || cab.media === 'os2' ? 3.2 : 3.8));
+    const dash = cab.fault ? '7 4' : '';
+    const shortTag = (cab.labelText || 'TIA').replace(/_/g, '').slice(0, 6);
+
+    // Highlight cables matching the currently equipped cable tool for instant thumb clarity
+    let targetHaloColor = '';
+    if (isSelected) targetHaloColor = '#38bdf8';
+    else if (state.activeTool === 'velcro' && (!cab.dressed || cab.macroBend)) targetHaloColor = '#f59e0b';
+    else if (state.activeTool === 'labeler' && !cab.labeled) targetHaloColor = '#38bdf8';
+    else if (state.activeTool === 'fluke' && (cab.media === 'rj45' || cab.media === 'rj45_oob')) targetHaloColor = cab.fault ? '#ef4444' : '#38bdf8';
+    else if (state.activeTool === 'opm' && (cab.media === 'om4' || cab.media === 'os2')) targetHaloColor = cab.fault ? '#ef4444' : '#06b6d4';
+    else if (state.activeTool === 'unplug') targetHaloColor = '#ef4444';
+
+    const hitW = isCableTool ? 24 : 13;
+    const hitCls = isPartMode ? '' : 'm-wire-hit';
+    const badgeCls = isPartMode ? '' : 'm-wire-badge';
+
+    // Action prompt pill directly on wire when relevant tool is active
+    let actionPill = '';
+    if (!isPartMode) {
+      if (state.activeTool === 'velcro' && (!cab.dressed || cab.macroBend)) {
+        const px = Math.max(30, Math.min(W - 30, tagX));
+        const py = Math.max(16, Math.min(H - 16, cab.fault ? tagY + 18 : tagY));
+        actionPill = `
+          <g class="${badgeCls}" onclick="handleCableClick('${cab.id}', event)">
+            <rect x="${(px - 24).toFixed(1)}" y="${(py - 9).toFixed(1)}" width="48" height="18" rx="9" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+            <text x="${px.toFixed(1)}" y="${(py + 3.2).toFixed(1)}" text-anchor="middle" fill="#0f172a" font-size="8.5" font-weight="800" font-family="ui-monospace, monospace">VELCRO</text>
+          </g>
+        `;
+      } else if (state.activeTool === 'labeler' && !cab.labeled) {
+        const px = Math.max(26, Math.min(W - 26, tagX));
+        const py = Math.max(16, Math.min(H - 16, cab.fault ? tagY + 18 : tagY));
+        actionPill = `
+          <g class="${badgeCls}" onclick="handleCableClick('${cab.id}', event)">
+            <rect x="${(px - 22).toFixed(1)}" y="${(py - 9).toFixed(1)}" width="44" height="18" rx="9" fill="#38bdf8" stroke="#0f172a" stroke-width="1.3"/>
+            <text x="${px.toFixed(1)}" y="${(py + 3.2).toFixed(1)}" text-anchor="middle" fill="#0f172a" font-size="8.5" font-weight="800" font-family="ui-monospace, monospace">+TAG</text>
+          </g>
+        `;
+      } else if (state.activeTool === 'unplug') {
+        const px = Math.max(16, Math.min(W - 16, tagX));
+        const py = Math.max(16, Math.min(H - 16, cab.labeled ? tagY - 16 : tagY));
+        actionPill = `
+          <g class="${badgeCls}" onclick="handleCableClick('${cab.id}', event)">
+            <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="9" fill="#dc2626" stroke="#fef2f2" stroke-width="1.4"/>
+            <text x="${px.toFixed(1)}" y="${(py + 3.4).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="800">✕</text>
+          </g>
+        `;
+      }
+    }
+
+    // Crisp white ANSI/TIA-606-C wrap label directly on the cable!
+    let labelSvg = '';
+    if (cab.labeled) {
+      const lx = Math.max(23, Math.min(W - 23, tagX));
+      const ly = Math.max(12, Math.min(H - 12, tagY));
+      labelSvg = `
+        <g class="${badgeCls}" onclick="handleCableClick('${cab.id}', event)">
+          <rect x="${(lx - 21).toFixed(1)}" y="${(ly - 7.5).toFixed(1)}" width="42" height="15" rx="3" fill="#f8fafc" stroke="#1e293b" stroke-width="1.1"/>
+          <rect x="${(lx - 20).toFixed(1)}" y="${(ly - 6.5).toFixed(1)}" width="3.5" height="13" rx="1.2" fill="${cab.color}"/>
+          <text x="${(lx + 1.5).toFixed(1)}" y="${(ly + 2.8).toFixed(1)}" text-anchor="middle" fill="#0f172a" font-size="8.2" font-weight="800" font-family="ui-monospace, monospace">${escapeHtml(shortTag)}</text>
+        </g>
+      `;
+    }
+
+    // Pulsing red fault badge directly on faulted wire (offset slightly if labeled)
+    let faultSvg = '';
+    if (cab.fault) {
+      const fx = Math.max(16, Math.min(W - 16, cab.labeled ? tagX - 24 : tagX));
+      const fy = Math.max(14, Math.min(H - 14, tagY));
+      faultSvg = `
+        <g class="${badgeCls}" onclick="handleCableClick('${cab.id}', event)">
+          <circle cx="${fx.toFixed(1)}" cy="${fy.toFixed(1)}" r="9" fill="#ef4444" stroke="#fef2f2" stroke-width="1.5" class="led-fault"/>
+          <text x="${fx.toFixed(1)}" y="${(fy + 3.5).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="900">!</text>
+        </g>
+      `;
+    }
+
+    // Visible Velcro cinch straps holding dressed wires inside the Panduit duct!
+    const velcroStrapsSvg = strapXs.map((sx, si) => {
+      const sy = strapYs[si];
+      return `
+        <g pointer-events="none">
+          <rect x="${(sx - 5.5).toFixed(1)}" y="${(sy - 2.6).toFixed(1)}" width="11" height="5.2" rx="1.8" fill="#0f172a" stroke="#38bdf8" stroke-width="0.9"/>
+          <line x1="${(sx - 3).toFixed(1)}" y1="${sy.toFixed(1)}" x2="${(sx + 3).toFixed(1)}" y2="${sy.toFixed(1)}" stroke="#64748b" stroke-width="0.9"/>
+        </g>
+      `;
+    }).join('');
+
+    pathsOut += `
+      <g class="m-wire-group">
+        ${!isPartMode ? `<path class="${hitCls}" onclick="handleCableClick('${cab.id}', event)" d="${pathD}" fill="none" stroke="transparent" stroke-width="${hitW}" stroke-linecap="round"/>` : ''}
+        ${targetHaloColor ? `<path class="m-wire-halo" d="${pathD}" fill="none" stroke="${targetHaloColor}" stroke-width="${strokeW + 6}" stroke-linecap="round"/>` : ''}
+        <path pointer-events="none" d="${pathD}" fill="none" stroke="#000000" stroke-opacity="0.58" stroke-width="${strokeW + 2.4}" stroke-linecap="round"/>
+        <path class="m-wire-core" pointer-events="none" d="${pathD}" fill="none" stroke="${cab.color}" stroke-width="${strokeW}" stroke-linecap="round" stroke-dasharray="${dash}" filter="url(#mWireShadow)"/>
+        <circle pointer-events="none" cx="${p1.x.toFixed(1)}" cy="${p1.y.toFixed(1)}" r="4.2" fill="${cab.color}" stroke="#0f172a" stroke-width="1.3"/>
+        <circle pointer-events="none" cx="${p2.x.toFixed(1)}" cy="${p2.y.toFixed(1)}" r="4.2" fill="${cab.color}" stroke="#0f172a" stroke-width="1.3"/>
+        ${velcroStrapsSvg}
+      </g>
+    `;
+
+    overlaysOut += `${labelSvg}${faultSvg}${actionPill}`;
+  });
+
+  svg.innerHTML = `${defsOut}<g id="m-wire-paths">${pathsOut}</g><g id="m-wire-overlays">${overlaysOut}</g>`;
 }
 
 function renderRackSvg() {
@@ -2752,20 +3077,43 @@ function renderRackSvg() {
 
   host.innerHTML = `
     ${renderMobileCablesTray(rack, isRear)}
-    ${(isComm && isRear) ? renderMobileRearPdus(rack) : ''}
-    <div class="m-rack-frame ${thermalTint}">
-      <div class="px-3 py-1.5 bg-[#0f141d] border-b border-[#263248] flex items-center justify-between gap-2 text-[10px] font-mono font-bold text-[#cbd5e1]">
-        <span>${isRear ? 'REAR HOT AISLE • POWER &amp; I/O' : 'FRONT COLD AISLE • DRIVES &amp; PATCH'}</span>
-        <span class="text-[#94a3b8]">${isComm ? 'U' + uMax + '–U' + uMin : '12U'}</span>
+    <div id="m-rack-wiring-stage" class="relative">
+      ${(isComm && isRear) ? `<div class="mb-2.5">${renderMobileRearPdus(rack)}</div>` : ''}
+      <div class="m-rack-frame ${thermalTint}">
+        <div class="flex items-stretch bg-[#0f141d] border-b border-[#263248] text-[10px] font-mono font-bold text-[#cbd5e1]">
+          <div class="w-[24px] shrink-0 border-r border-[#263248] flex items-center justify-center text-[#64748b]">U</div>
+          <div class="flex-1 min-w-0 px-2 py-1.5 flex items-center justify-between gap-2">
+            <span class="truncate">${isRear ? 'REAR HOT AISLE • POWER &amp; I/O' : 'FRONT COLD AISLE • DRIVES &amp; PATCH'}</span>
+            <span class="text-[#94a3b8] shrink-0">${isComm ? 'U' + uMax + '–U' + uMin : '12U'}</span>
+          </div>
+          <div class="w-[48px] shrink-0 border-l border-[#263248] bg-[#070a10] flex items-center justify-center text-[9px] tracking-wider text-[#64748b]" title="Panduit Vertical Cable Duct">
+            DUCT
+          </div>
+        </div>
+        <div class="flex items-stretch">
+          <div class="flex-1 min-w-0">
+            ${visibleDevices.map(dev => renderMobileDeviceRow(rack, dev, isRear)).join('')}
+          </div>
+          <div id="m-panduit-duct" class="m-panduit-duct"></div>
+        </div>
+        <div class="px-3 py-1.5 bg-[#0f141d] border-t border-[#1e293b] text-center text-[10px] font-mono text-[#64748b]">
+          ${isComm ? 'DC-ROW04-CAB12 • Lower U1–U20 Containment Base' : 'LAB-01 • Grounded 19" EIA-310 Cabinet'}
+        </div>
       </div>
-      <div>
-        ${visibleDevices.map(dev => renderMobileDeviceRow(rack, dev, isRear)).join('')}
-      </div>
-      <div class="px-3 py-1.5 bg-[#0f141d] border-t border-[#1e293b] text-center text-[10px] font-mono text-[#64748b]">
-        ${isComm ? 'DC-ROW04-CAB12 • Lower U1–U20 Containment Base' : 'LAB-01 • Grounded 19" EIA-310 Cabinet'}
-      </div>
+      <svg id="mobile-cable-svg" class="absolute inset-0 w-full h-full pointer-events-none z-20" style="margin: 0; overflow: hidden;"></svg>
     </div>
   `;
+
+  // Measure real DOM port positions and draw live interactive cables immediately after paint
+  requestAnimationFrame(() => {
+    drawMobileCableOverlay();
+    const stageEl = document.getElementById('m-rack-wiring-stage');
+    if (stageEl && typeof ResizeObserver !== 'undefined') {
+      if (mobileWireResizeObserver) mobileWireResizeObserver.disconnect();
+      mobileWireResizeObserver = new ResizeObserver(() => drawMobileCableOverlay());
+      mobileWireResizeObserver.observe(stageEl);
+    }
+  });
 }
 
 /* Mini Hardware SVG Thumbnails for Field Manual Cards */
@@ -2830,7 +3178,7 @@ const state = {
   toolboxOpen: false,
   ticketSheetOpen: false,
   mobileSettingsOpen: false,
-  cablesTrayCollapsed: false,
+  cablesTrayCollapsed: true,
   toolboxAutoClose: true,
   partsGroupFilter: 'all',
   partsSearch: '',
@@ -2989,7 +3337,7 @@ function loadTicket(ticketId) {
   state.rackSide = t.defaultSide || 'front';
   state.rackZone = t.defaultZone || 'all';
   state.thermalOn = false;
-  state.cablesTrayCollapsed = false;
+  state.cablesTrayCollapsed = true;
   state.pendingCableStart = null;
   state.activeTool = 'inspect';
   state.activePart = null;
@@ -3039,7 +3387,7 @@ function loadSandbox(envName) {
   state.rackSide = 'front';
   state.rackZone = 'all';
   state.thermalOn = false;
-  state.cablesTrayCollapsed = false;
+  state.cablesTrayCollapsed = true;
   state.pendingCableStart = null;
   state.activeTool = 'inspect';
   state.activePart = null;
@@ -6257,7 +6605,10 @@ function renderAll() {
 /* ============================================================================
    12. BOOTSTRAP, KEYBOARD SHORTCUTS & EVENT LISTENERS
    ============================================================================ */
-window.addEventListener('resize', applyMobilePaneVisibility);
+window.addEventListener('resize', () => {
+  applyMobilePaneVisibility();
+  drawMobileCableOverlay();
+});
 window.addEventListener('themechange', () => renderRackSvg());
 
 document.addEventListener('keydown', (e) => {
